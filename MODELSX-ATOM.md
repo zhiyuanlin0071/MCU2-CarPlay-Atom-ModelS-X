@@ -109,7 +109,8 @@ sh /home/thirdparty/carplay/scripts/start-carplay.sh               # 万能恢�
 ## 已验证的交付包
 
 - 包名：`MCU2-CarPlay-1.0.0.tar.gz`
-- SHA256：`659741210f8c6e2c7d123574743e25fa4c7dfac45d607e1aaa1348b104e5a488`
+- SHA256：`3b3e23e2540034cac48a5ffdd6864840fca3dbf4b50108baa02a6bdcc4ce625c`（含看门狗脚本与画面色彩调参，CI run 52555896672，2026-12-29 23:50）
+- 上一版（仅看门狗、未含色彩调参）：SHA256 `659741210f8c6e2c7d123574743e25fa4c7dfac45d607e1aaa1348b104e5a488`
 - 验证环境：Ubuntu 24.04 CI 编译 + `ctest` 全部通过，实车 Model S/X Atom MCU2 固件 `2026.38.3.2`
 
 ## 与上游同步
