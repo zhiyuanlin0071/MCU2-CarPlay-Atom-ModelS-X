@@ -104,12 +104,13 @@ sh /home/thirdparty/carplay/scripts/start-carplay.sh               # 万能恢�
 
 - 启动日志会打印一行 `Video colour: range=... matrix=... bright=... contrast=... sat=... gamma=...` 方便确认生效值。
 - 调参顺序：只动 `GAMMA`（提亮、保黑）→ 不足再加 `BRIGHTNESS` → 嫌淡加 `SATURATION`、加 `CONTRAST`（≤1.1 以免高光溢出）。改完 `/home/thirdparty/carplay/video.env` 后执行 `sh /home/thirdparty/carplay/scripts/start-carplay.sh` 生效（约 1–2 秒，手机自动重连）。
-- 推荐起调档（温和提亮，需按实车观感微调）：`BRIGHTNESS=1.03`、`CONTRAST=1.04`、`SATURATION=1.10`、`GAMMA=1.06`；想恢复原样把四项都设为 1 或删除 `video.env`。
+- 推荐起调档（温和提亮、尽量不放大 H.264 压缩颗粒，`carplayd` 默认装车值）：`BRIGHTNESS=1.02`、`CONTRAST=1.00`、`SATURATION=1.05`、`GAMMA=1.04`；想要更亮可把 `GAMMA` 升到 1.06–1.08，但压缩噪点会更明显。想恢复原样把四项都设为 1 或删除 `video.env`。
+- 界面颗粒感的两个其他来源：`src/ui/canvas.cpp` 的 `backdrop` 抖动（已从 1 LSB 降到 0.25 LSB，并把覆盖函数改为 smoothstep 抗锯齿）、WebApp 图标源图（已做 4× Lanczos 重采样，边缘更平滑）。
 
 ## 已验证的交付包
 
 - 包名：`MCU2-CarPlay-1.0.0.tar.gz`
-- SHA256：`3b3e23e2540034cac48a5ffdd6864840fca3dbf4b50108baa02a6bdcc4ce625c`（含看门狗脚本与画面色彩调参，CI run 52555896672，2026-12-29 23:50）
+- SHA256：`56ccb189ce1f68868de43f85c32ae0bef24f0c74cdf4b9b7e5a470fe340dd045`（含看门狗脚本、色彩调参、UI 抗锯齿与图标平滑，CI run 52558637676，2026-12-30 00:05）
 - 上一版（仅看门狗、未含色彩调参）：SHA256 `659741210f8c6e2c7d123574743e25fa4c7dfac45d607e1aaa1348b104e5a488`
 - 验证环境：Ubuntu 24.04 CI 编译 + `ctest` 全部通过，实车 Model S/X Atom MCU2 固件 `2026.38.3.2`
 
