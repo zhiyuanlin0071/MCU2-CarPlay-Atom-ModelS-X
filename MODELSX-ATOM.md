@@ -104,7 +104,7 @@ sh /home/thirdparty/carplay/scripts/start-carplay.sh               # 万能恢�
 
 - 启动日志会打印一行 `Video colour: range=... matrix=... bright=... contrast=... sat=... gamma=...` 方便确认生效值。
 - 调参顺序：只动 `GAMMA`（提亮、保黑）→ 不足再加 `BRIGHTNESS` → 嫌淡加 `SATURATION`、加 `CONTRAST`（≤1.1 以免高光溢出）。改完 `/home/thirdparty/carplay/video.env` 后执行 `sh /home/thirdparty/carplay/scripts/start-carplay.sh` 生效（约 1–2 秒，手机自动重连）。
-- 推荐起调档（温和提亮、尽量不放大 H.264 压缩颗粒，`carplayd` 默认装车值）：`BRIGHTNESS=1.02`、`CONTRAST=1.00`、`SATURATION=1.05`、`GAMMA=1.04`；想要更亮可把 `GAMMA` 升到 1.06–1.08，但压缩噪点会更明显。想恢复原样把四项都设为 1 或删除 `video.env`。
+- **最终定稿档（2026-12-30 用户确认维持，不再调亮）**：`BRIGHTNESS=1.02`、`CONTRAST=1.00`、`SATURATION=1.05`、`GAMMA=1.04`，已写入 `/home/thirdparty/carplay/video.env`；中性档（四项全 1.0）已验证画面无问题，此档只在其上做极轻微提亮，几乎不放大 H.264 压缩颗粒。想完全回退把四项都设为 1 或删除 `video.env` 后重跑 `start-carplay.sh`。
 - 界面颗粒感的两个其他来源：`src/ui/canvas.cpp` 的 `backdrop` 抖动（已从 1 LSB 降到 0.25 LSB，并把覆盖函数改为 smoothstep 抗锯齿）、WebApp 图标源图（已做 4× Lanczos 重采样，边缘更平滑）。
 
 ## 已验证的交付包
