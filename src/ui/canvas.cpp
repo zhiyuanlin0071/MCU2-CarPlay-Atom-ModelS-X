@@ -61,7 +61,8 @@ Span inner_span(const RectF& r, float radius, float depth, int y) {
 }
 
 float coverage(float distance) {
-    return std::clamp(0.5f - distance, 0.0f, 1.0f);
+    const float t = std::clamp(0.5f - distance, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
 }
 
 // Cheap per-pixel noise that hides the steps of dark 8-bit gradients.
@@ -244,7 +245,8 @@ void Canvas::backdrop(Color top, Color bottom, float cx, float cy, float radius,
             const float dx = (x - cx) / radius, dy = (y - cy) / radius;
             const float d2 = dx * dx + dy * dy;
             const float f = d2 < 1.0f ? (1.0f - d2) * (1.0f - d2) * light.a : 0.0f;
-            const float n = dither(x, y) + 0.5f;
+            // Very light ordered dither: only ~0.25 LSB to soften gradient banding without grain.
+            const float n = 0.5f + 0.25f * dither(x, y);
             uint8_t* p = &px_[(static_cast<size_t>(y) * w_ + x) * 4];
             p[0] = static_cast<uint8_t>(std::min(255.0f, (r0 + (light.r - r0) * f) * 255.0f + n));
             p[1] = static_cast<uint8_t>(std::min(255.0f, (g0 + (light.g - g0) * f) * 255.0f + n));
