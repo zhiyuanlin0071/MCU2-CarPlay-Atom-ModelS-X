@@ -93,11 +93,9 @@ bool parse_i2v_geom(const std::string& path, GeomState& out) {
             int x = 0, y = 0, w = 0, h = 0, pl = 0, pt = 0, pr = 0, pb = 0, n2 = 0;
             if (std::sscanf(p, "%d %d %d %d %d %d %d %d%n",
                             &x, &y, &w, &h, &pl, &pt, &pr, &pb, &n2) == 8) {
-                if (y >= kBottomBarY) {
-                    h = 0;
-                } else if (y + h > kBottomBarY) {
-                    h = kBottomBarY - y;
-                }
+                // Portrait QtCar already sizes the window above the bottom bar
+                // (card 1180x1040+10+700, full screen 1200x1860+0+0). The stock
+                // landscape clamp to kBottomBarY=1100 would cut the card to 400 px.
                 out.valid = true;
                 out.seq = seq;
                 out.area = ScreenRect{x, y, w, h};
@@ -108,7 +106,7 @@ bool parse_i2v_geom(const std::string& path, GeomState& out) {
                     int ox = 0, oy = 0, ow = 0, oh = 0, n3 = 0;
                     if (std::sscanf(p, "%d %d %d %d%n", &ox, &oy, &ow, &oh, &n3) == 4) {
                         ScreenRect occ{ox, oy, ow, oh};
-                        if (oy < kBottomBarY && rects_overlap(out.area, occ)) {
+                        if (rects_overlap(out.area, occ)) {
                             out.occlusions.push_back(occ);
                         }
                         p += n3;
@@ -674,7 +672,7 @@ void EglRenderer::render_loop_composite() {
         swa.override_redirect = False;
         swa.event_mask = StructureNotifyMask | ExposureMask;
 
-        win = XCreateWindow(d, root, 10000, 0,
+        win = XCreateWindow(d, root, 1200, 0,
                             static_cast<unsigned int>(win_w), static_cast<unsigned int>(win_h),
                             0, depth, InputOutput, visual,
                             CWColormap | CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWEventMask,
@@ -701,7 +699,7 @@ void EglRenderer::render_loop_composite() {
 
         XSizeHints hints{};
         hints.flags = USPosition | USSize;
-        hints.x = 10000;
+        hints.x = 1200;
         hints.y = 0;
         hints.width = win_w;
         hints.height = win_h;
@@ -713,7 +711,7 @@ void EglRenderer::render_loop_composite() {
             close_window();
             return false;
         }
-        // Offscreen composite window (+1920+0): never stall on CRTC vblank; QtCar handles display vsync.
+        // Offscreen composite window (+1200+0): never stall on CRTC vblank; QtCar handles display vsync.
         eglSwapInterval(edpy, 0);
 
         XMapWindow(d, win);
@@ -872,7 +870,7 @@ void EglRenderer::render_loop_composite() {
                         }
                         LOGI(kTag, "Composite window RESIZE %dx%d (viewArea=%d)", win_w, win_h, cur_view_area);
                     }
-                    // QtCar moves WebApp.tesla.carplay to +1920+0 right when attaching XComposite;
+                    // QtCar moves WebApp.tesla.carplay to +1200+0 right when attaching XComposite;
                     // force fresh frames so ExternalDisplayView receives immediate damage & pixels.
                     force_redraw_until_ms = std::max(force_redraw_until_ms, now_ms() + 400);
                 } else if (xev.type == Expose) {

@@ -74,6 +74,10 @@ cp -f "$PERSIST/mfi/identity.pk8" "$RUN/mfi/identity.pk8"
 chmod 600 "$RUN/mfi/identity.pk8"
 
 # 4. Launch carplayd pinned to CPU 0,2,3 (isolcpus=1 untouched) and OUTSIDE /udevd memcg!
+# Portrait touch mapping for QtCar --touch "...,rotate:90,range:4096,invertX".
+# Override on the command line if field calibration is needed:
+#   CARPLAY_TOUCH_TRANSFORM=swap|swap_x|swap_y|direct|direct_x|direct_y|direct_xy
+export CARPLAY_TOUCH_TRANSFORM="${CARPLAY_TOUCH_TRANSFORM:-swap_x}"
 export DISPLAY=":0"
 export MESA_SHADER_CACHE_DISABLE="true"
 if [ -f "/home/tesla/.Xauthority" ]; then

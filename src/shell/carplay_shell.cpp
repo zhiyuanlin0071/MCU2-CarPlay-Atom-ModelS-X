@@ -263,7 +263,7 @@ int main(int argc, char** argv) {
     std::string notify_cmd;
     int width = 1180;
     int height = 1040;
-    int pos_x = 10000;
+    int pos_x = 1200;
     int pos_y = 0;
     bool standalone = false;
 
