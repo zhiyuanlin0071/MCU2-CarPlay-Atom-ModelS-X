@@ -14,7 +14,7 @@
 | `src/input/touch_input.cpp` | 屏幕坐标改为竖屏 `1200×1920`；按 QtCar `rotate:90,range:4096,invertX` 实现 `swap_x` 映射并设为默认；支持 `CARPLAY_TOUCH_TRANSFORM` 现场切换 8 种变换 |
 | `deploy/start-carplay.sh` | 默认导出 `CARPLAY_TOUCH_TRANSFORM=swap_x`，可命令行覆盖；启动成功后自动 arm `carplay-watchdog.sh`（`CARPLAY_NO_WATCHDOG=1` 可关闭） |
 | `deploy/carplay-watchdog.sh` | 新增：`carplayd` 被 `kill -9`/OOM/崩溃后约 5 秒内自动重跑 `start-carplay.sh` 拉起（非上游文件） |
-| `src/video/egl_renderer.cpp` | 离屏合成窗口原点 `+10000+0 → +1200+0`；去掉上游用横屏 `kBottomBarY=1100` 对 `parse_i2v_geom` 的裁剪（否则竖屏卡片会被截成 `1180×400`，导致中下部触控被丢弃）；对应更新遮挡过滤与注释 |
+| `src/video/egl_renderer.cpp` | 离屏合成窗口原点 `+10000+0 → +1200+0`；去掉上游用横屏 `kBottomBarY=1100` 对 `parse_i2v_geom` 的裁剪（否则竖屏卡片会被截成 `1180×400`，导致中下部触控被丢弃）；对应更新遮挡过滤与注释；视频着色器增加色彩/亮度调参环境变量（见「画面色彩调优」） |
 | `src/shell/carplay_shell.cpp` | 哨兵窗口默认 `pos_x 10000 → 1200` |
 
 画布常量、`webapp.json`、`webapp/*/config` 与上游保持一致，未做改动。
@@ -86,6 +86,25 @@ sh /home/thirdparty/carplay/scripts/start-carplay.sh               # 万能恢�
 ```
 
 - 实车验证（2026-12-29 23:02）：`kill -9 32676` 后约 1.5 s 看门狗拉起新 `carplayd`（PID 21560），`iPhone 1-1 detected`、首帧 H.264 解密并 VA-API 解码成功，CarPlay 会话自动续上；`stop-carplay.sh` 后 8 秒未被误拉起；再次 `start-carplay.sh` 恢复且只有一个 watchdog 实例。
+
+## 画面色彩调优（视频着色器）
+
+画质基线本身是标准的：VA-API 零拷贝 NV12 → BT.709 limited-range 转 RGB（`Y=(y-16)/219`、`U/V=(c-128)/224`），EGL 选 8/8/8 RGB 配置，无额外压缩。若实车观感比原生 CarPlay 偏灰/偏暗，可在视频着色器里做轻度提亮/增艳，无需改代码：
+
+- `carplayd` 读取以下环境变量（也可写入持久配置 `/home/thirdparty/carplay/video.env`，每行 `KEY=VALUE`，`start-carplay.sh` 启动和看门狗重拉都会自动加载）：
+
+| 变量 | 范围 | 默认 | 作用 |
+|---|---|---|---|
+| `CARPLAY_VIDEO_BRIGHTNESS` | 0.5–2.0 | 1.0 | 输出亮度乘数（在 gamma 之后） |
+| `CARPLAY_VIDEO_CONTRAST` | 0.5–2.0 | 1.0 | 以 0.5 灰为中点的对比度 |
+| `CARPLAY_VIDEO_SATURATION` | 0.0–2.0 | 1.0 | 按 Rec.709 亮度做饱和度混合 |
+| `CARPLAY_VIDEO_GAMMA` | 0.4–3.0 | 1.0 | `pow(rgb, 1/gamma)`，>1 提亮中间调、不抬黑位 |
+| `CARPLAY_VIDEO_RANGE` | `limited` / `full` | `limited` | AirPlay 流按全范围解码时改为 `full` |
+| `CARPLAY_VIDEO_MATRIX` | `bt709` / `bt601` | `bt709` | 色彩矩阵 |
+
+- 启动日志会打印一行 `Video colour: range=... matrix=... bright=... contrast=... sat=... gamma=...` 方便确认生效值。
+- 调参顺序：只动 `GAMMA`（提亮、保黑）→ 不足再加 `BRIGHTNESS` → 嫌淡加 `SATURATION`、加 `CONTRAST`（≤1.1 以免高光溢出）。改完 `/home/thirdparty/carplay/video.env` 后执行 `sh /home/thirdparty/carplay/scripts/start-carplay.sh` 生效（约 1–2 秒，手机自动重连）。
+- 推荐起调档（温和提亮，需按实车观感微调）：`BRIGHTNESS=1.03`、`CONTRAST=1.04`、`SATURATION=1.10`、`GAMMA=1.06`；想恢复原样把四项都设为 1 或删除 `video.env`。
 
 ## 已验证的交付包
 

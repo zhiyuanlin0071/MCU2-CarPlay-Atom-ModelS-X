@@ -80,6 +80,15 @@ chmod 600 "$RUN/mfi/identity.pk8"
 export CARPLAY_TOUCH_TRANSFORM="${CARPLAY_TOUCH_TRANSFORM:-swap_x}"
 export DISPLAY=":0"
 export MESA_SHADER_CACHE_DISABLE="true"
+# Optional persistent picture tuning (also honoured when the watchdog respawns carplayd):
+#   /home/thirdparty/carplay/video.env    KEY=VALUE per line, e.g. CARPLAY_VIDEO_GAMMA=1.08
+# Variables: CARPLAY_VIDEO_BRIGHTNESS, CARPLAY_VIDEO_CONTRAST, CARPLAY_VIDEO_SATURATION,
+#            CARPLAY_VIDEO_GAMMA, CARPLAY_VIDEO_RANGE=limited|full, CARPLAY_VIDEO_MATRIX=bt709|bt601
+if [ -f "$PERSIST/video.env" ]; then
+    set -a
+    . "$PERSIST/video.env"
+    set +a
+fi
 if [ -f "/home/tesla/.Xauthority" ]; then
     export XAUTHORITY="/home/tesla/.Xauthority"
 fi

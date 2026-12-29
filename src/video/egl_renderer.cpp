@@ -28,6 +28,7 @@ extern "C" {
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <strings.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -183,6 +184,20 @@ void write_reply(int fd, const char* s) {
     (void)r;
 }
 
+float env_float(const char* name, float def, float lo, float hi) {
+    const char* s = ::getenv(name);
+    if (!s || !*s) return def;
+    char* end = nullptr;
+    const float v = std::strtof(s, &end);
+    if (end == s || !std::isfinite(v)) return def;
+    return std::min(hi, std::max(lo, v));
+}
+
+bool env_is(const char* name, const char* value) {
+    const char* s = ::getenv(name);
+    return s && ::strcasecmp(s, value) == 0;
+}
+
 // Shared GL video pipeline helper (NV12 DMA-BUF zero-copy + SW fallback)
 struct VideoGlPipeline {
     GLuint prog = 0;
@@ -190,6 +205,12 @@ struct VideoGlPipeline {
     GLint u_uv = -1;
     GLint u_scale = -1;
     GLint u_rg = -1;
+    GLint u_yscale = -1, u_ybias = -1, u_cscale = -1, u_ycc = -1;
+    GLint u_contrast = -1, u_saturation = -1, u_gamma = -1, u_brightness = -1;
+    // Colour pipeline: limited BT.709 by default, neutral grading unless tuned.
+    float f_yscale = 1.f / 219.f, f_ybias = 16.f, f_cscale = 1.f / 224.f;
+    float f_ycc[4] = {1.5748f, 0.187324f, 0.468124f, 1.8556f}; // R:v, G:u, G:v, B:u
+    float f_contrast = 1.f, f_saturation = 1.f, f_gamma = 1.f, f_brightness = 1.f;
     GLuint tex[2] = {0, 0};
     PFNEGLCREATEIMAGEKHRPROC egl_create_img = nullptr;
     PFNEGLDESTROYIMAGEKHRPROC egl_destroy_img = nullptr;
@@ -216,21 +237,71 @@ struct VideoGlPipeline {
             "uniform sampler2D u_tex_y;\n"
             "uniform sampler2D u_tex_uv;\n"
             "uniform int u_uv_rg;\n"
+            "uniform float u_y_scale;\n"
+            "uniform float u_y_bias;\n"
+            "uniform float u_c_scale;\n"
+            "uniform vec4 u_ycc;\n"
+            "uniform float u_contrast;\n"
+            "uniform float u_saturation;\n"
+            "uniform float u_gamma;\n"
+            "uniform float u_brightness;\n"
             "varying vec2 v_uv;\n"
             "void main() {\n"
-            "  float y = (texture2D(u_tex_y, v_uv).r * 255.0 - 16.0) / 219.0;\n"
+            "  float y = (texture2D(u_tex_y, v_uv).r * 255.0 - u_y_bias) * u_y_scale;\n"
             "  vec4 uvs = texture2D(u_tex_uv, v_uv);\n"
-            "  float u = (uvs.r * 255.0 - 128.0) / 224.0;\n"
-            "  float v = ((u_uv_rg == 1 ? uvs.g : uvs.a) * 255.0 - 128.0) / 224.0;\n"
-            "  vec3 rgb = vec3(y + 1.5748 * v, y - 0.187324 * u - 0.468124 * v, y + 1.8556 * u);\n"
-            "  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);\n"
+            "  float u = (uvs.r * 255.0 - 128.0) * u_c_scale;\n"
+            "  float v = ((u_uv_rg == 1 ? uvs.g : uvs.a) * 255.0 - 128.0) * u_c_scale;\n"
+            "  vec3 rgb = vec3(y + u_ycc.x * v, y - u_ycc.y * u - u_ycc.z * v, y + u_ycc.w * u);\n"
+            "  rgb = (rgb - vec3(0.5)) * u_contrast + vec3(0.5);\n"
+            "  float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));\n"
+            "  rgb = vec3(luma) + (rgb - vec3(luma)) * u_saturation;\n"
+            "  rgb = clamp(rgb, 0.0, 1.0);\n"
+            "  rgb = pow(rgb, vec3(1.0 / u_gamma));\n"
+            "  gl_FragColor = vec4(clamp(rgb * u_brightness, 0.0, 1.0), 1.0);\n"
             "}\n";
+
+        // Picture tuning knobs (environment, read once at startup; neutral when unset):
+        //   CARPLAY_VIDEO_BRIGHTNESS  0.5..2.0  (1.0)
+        //   CARPLAY_VIDEO_CONTRAST    0.5..2.0  (1.0)
+        //   CARPLAY_VIDEO_SATURATION  0.0..2.0  (1.0)
+        //   CARPLAY_VIDEO_GAMMA       0.4..3.0  (1.0; >1 lifts midtones)
+        //   CARPLAY_VIDEO_RANGE       limited|full    (limited: H.264 TV range 16..235)
+        //   CARPLAY_VIDEO_MATRIX      bt709|bt601     (bt709)
+        const bool full_range = env_is("CARPLAY_VIDEO_RANGE", "full");
+        const bool m601 = env_is("CARPLAY_VIDEO_MATRIX", "bt601") ||
+                          env_is("CARPLAY_VIDEO_MATRIX", "601");
+        if (full_range) {
+            f_yscale = 1.f / 255.f;
+            f_ybias = 0.f;
+            f_cscale = 1.f / 255.f;
+        }
+        if (m601) {
+            f_ycc[0] = 1.402f;
+            f_ycc[1] = 0.344136f;
+            f_ycc[2] = 0.714136f;
+            f_ycc[3] = 1.772f;
+        }
+        f_contrast = env_float("CARPLAY_VIDEO_CONTRAST", 1.f, 0.5f, 2.f);
+        f_saturation = env_float("CARPLAY_VIDEO_SATURATION", 1.f, 0.f, 2.f);
+        f_gamma = env_float("CARPLAY_VIDEO_GAMMA", 1.f, 0.4f, 3.f);
+        f_brightness = env_float("CARPLAY_VIDEO_BRIGHTNESS", 1.f, 0.5f, 2.f);
 
         prog = link_gl_program(vid_vsrc, vid_fsrc);
         u_y = glGetUniformLocation(prog, "u_tex_y");
         u_uv = glGetUniformLocation(prog, "u_tex_uv");
         u_scale = glGetUniformLocation(prog, "u_uv_scale");
         u_rg = glGetUniformLocation(prog, "u_uv_rg");
+        u_yscale = glGetUniformLocation(prog, "u_y_scale");
+        u_ybias = glGetUniformLocation(prog, "u_y_bias");
+        u_cscale = glGetUniformLocation(prog, "u_c_scale");
+        u_ycc = glGetUniformLocation(prog, "u_ycc");
+        u_contrast = glGetUniformLocation(prog, "u_contrast");
+        u_saturation = glGetUniformLocation(prog, "u_saturation");
+        u_gamma = glGetUniformLocation(prog, "u_gamma");
+        u_brightness = glGetUniformLocation(prog, "u_brightness");
+        LOGI(kTag, "Video colour: range=%s matrix=%s bright=%.3f contrast=%.3f sat=%.3f gamma=%.3f",
+             full_range ? "full" : "limited", m601 ? "bt601" : "bt709",
+             f_brightness, f_contrast, f_saturation, f_gamma);
 
         egl_create_img = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
             eglGetProcAddress("eglCreateImageKHR"));
@@ -354,6 +425,14 @@ struct VideoGlPipeline {
             glUniform1i(u_uv, 1);
             glUniform2f(u_scale, sx, sy);
             glUniform1i(u_rg, active_uv_rg);
+            glUniform1f(u_yscale, f_yscale);
+            glUniform1f(u_ybias, f_ybias);
+            glUniform1f(u_cscale, f_cscale);
+            glUniform4f(u_ycc, f_ycc[0], f_ycc[1], f_ycc[2], f_ycc[3]);
+            glUniform1f(u_contrast, f_contrast);
+            glUniform1f(u_saturation, f_saturation);
+            glUniform1f(u_gamma, f_gamma);
+            glUniform1f(u_brightness, f_brightness);
 
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
