@@ -2,6 +2,8 @@
 
 在 Tesla Model 3 的 Intel MCU2 车机上直接运行的 CarPlay 接收端。iPhone 插上车内 USB 口即可使用，不需要外接盒子，也不经过浏览器；另有可选的无线连接。
 
+> **阿童木 Model S / Model X 竖屏适配版**：本仓库主分支针对 **Tesla Model S / Model X（Intel Atom MCU2，竖屏 1200×1920）** 做了适配，保持原厂卡片布局，触摸映射已按 QtCar `rotate:90,invertX` 校准（默认 `swap_x`）。改动清单、触控公式、构建与实车验证见 [MODELSX-ATOM.md](MODELSX-ATOM.md)。
+
 [English summary](#english-summary)
 
 | 等待页 | 投屏设置 |
