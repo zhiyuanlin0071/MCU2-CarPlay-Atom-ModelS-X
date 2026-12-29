@@ -115,3 +115,12 @@ else
     cat "$LOGFILE" >&2
     exit 1
 fi
+
+# 5. Arm the restart watchdog (idempotent). If carplayd is later killed (kill -9 / OOM / crash)
+#    while the car stays booted, the watchdog respawns it within ~5s by re-running this script.
+#    Clean stop (stop-carplay.sh removes the pidfile) and cold reboot are not fought:
+#    /run is tmpfs, so after a reboot run this script once to restore everything + the watchdog.
+#    Skipped when called FROM the watchdog (CARPLAY_NO_WATCHDOG=1) or if the script is not installed.
+if [ "${CARPLAY_NO_WATCHDOG:-0}" != "1" ] && [ -f "$PERSIST/scripts/carplay-watchdog.sh" ]; then
+    sh "$PERSIST/scripts/carplay-watchdog.sh" --daemon || true
+fi

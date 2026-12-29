@@ -7,12 +7,13 @@
 - **显示形态**：保持原厂卡片布局（上方地图 + 下方 `1180×1040+10+700` CarPlay 卡片 + 底栏），不改全屏、不改 WebApp 清单
 - **当前状态**：已装车验证显示正常、触控映射校准通过、界面可点击
 
-## 相对上游的改动（4 个文件）
+## 相对上游的改动（4 个核心文件 + 1 个自愈脚本）
 
 | 文件 | 改动 |
 |---|---|
 | `src/input/touch_input.cpp` | 屏幕坐标改为竖屏 `1200×1920`；按 QtCar `rotate:90,range:4096,invertX` 实现 `swap_x` 映射并设为默认；支持 `CARPLAY_TOUCH_TRANSFORM` 现场切换 8 种变换 |
-| `deploy/start-carplay.sh` | 默认导出 `CARPLAY_TOUCH_TRANSFORM=swap_x`，可命令行覆盖 |
+| `deploy/start-carplay.sh` | 默认导出 `CARPLAY_TOUCH_TRANSFORM=swap_x`，可命令行覆盖；启动成功后自动 arm `carplay-watchdog.sh`（`CARPLAY_NO_WATCHDOG=1` 可关闭） |
+| `deploy/carplay-watchdog.sh` | 新增：`carplayd` 被 `kill -9`/OOM/崩溃后约 5 秒内自动重跑 `start-carplay.sh` 拉起（非上游文件） |
 | `src/video/egl_renderer.cpp` | 离屏合成窗口原点 `+10000+0 → +1200+0`；去掉上游用横屏 `kBottomBarY=1100` 对 `parse_i2v_geom` 的裁剪（否则竖屏卡片会被截成 `1180×400`，导致中下部触控被丢弃）；对应更新遮挡过滤与注释 |
 | `src/shell/carplay_shell.cpp` | 哨兵窗口默认 `pos_x 10000 → 1200` |
 
@@ -68,6 +69,23 @@ sh /home/thirdparty/carplay/scripts/start-carplay.sh
 - `start-carplay.sh` 仅在 `/usr/tesla/UI/assets/web-apps` 不存在时刷新挂载；如果手动改过 `webapp.json`，需要先执行 `sh /home/thirdparty/carplay/scripts/mount-webapp.sh mount`。
 - 车机重启后根文件系统恢复原厂，需要重新执行 `start-carplay.sh` 注册 WebApp 图标。
 - 无线模式（逆向 `libbsa.so` + kafel 沙箱覆盖）在 Model S/X 上尚未启用与验证，请先只用有线模式。
+
+## carplayd 被杀/崩溃后的自动恢复（watchdog）
+
+- `deploy/carplay-watchdog.sh` 安装到 `/home/thirdparty/carplay/scripts/`，由 `start-carplay.sh` 在启动成功后自动 arm；实效状态、日志均在 `/run/thirdparty/carplay/`（`watchdog.pid` / `watchdog.log`）。
+- 判定逻辑：每 5 秒读 `carplayd.pid`。**pidfile 在但该 PID 已不是存活的 `carplayd`**（`kill -9`、OOM、崩溃，PID 被复用也会识别）→ 调用 `start-carplay.sh` 重新拷贝二进制并拉起；连续失败按 5→10→20→30 秒退避，不会热循环。
+- 不和手动操作打架：`stop-carplay.sh` 会删掉 pidfile，watchdog 视为「主动停止」保持静默；也可以 `touch /run/thirdparty/carplay/watchdog.pause` 临时暂停自动重启，`--daemon` 或重新 `start-carplay.sh` 会清除暂停。
+- 冷重启 / Power Off / 升级后会丢：`/run` 是 tmpfs，watchdog 与图标 bind-mount 一起消失；重新执行一次 `sh /home/thirdparty/carplay/scripts/start-carplay.sh` 即可恢复全部（含 watchdog）。`/etc`、`/service` 为只读 squashfs 且无 cron/systemd，无法做跨重启自启。
+- 常用命令：
+
+```bash
+sh /home/thirdparty/carplay/scripts/carplay-watchdog.sh --status   # 看门狗/carplayd/暂停状态
+sh /home/thirdparty/carplay/scripts/carplay-watchdog.sh --daemon   # 只 arm，不动 carplayd
+sh /home/thirdparty/carplay/scripts/carplay-watchdog.sh --stop     # 关闭看门狗（carplayd 不受影响）
+sh /home/thirdparty/carplay/scripts/start-carplay.sh               # 万能恢复：重启 carplayd + 缺挂载时重挂 + arm
+```
+
+- 实车验证（2026-12-29 23:02）：`kill -9 32676` 后约 1.5 s 看门狗拉起新 `carplayd`（PID 21560），`iPhone 1-1 detected`、首帧 H.264 解密并 VA-API 解码成功，CarPlay 会话自动续上；`stop-carplay.sh` 后 8 秒未被误拉起；再次 `start-carplay.sh` 恢复且只有一个 watchdog 实例。
 
 ## 已验证的交付包
 
